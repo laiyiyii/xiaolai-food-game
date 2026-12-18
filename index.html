@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>像素风小游戏</title>
+  <style>
+    /* 让画布居中显示，方便观看 */
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #222;
+    }
+
+    canvas {
+      /* 像素风：关闭平滑，让画面保持锐利 */
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="640" height="480"></canvas>
+
+  <!-- scripts: config -> assets -> data -> input -> player -> dialogue -> quest -> scene -> save -> menu -> cooking -> enemy -> pathfinding -> battle -> title -> main (dependency order) -->
+  <script src="js/config.js"></script>
+  <script src="js/assets.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/dialogue.js"></script>
+  <script src="js/quest.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/menu.js"></script>
+  <script src="js/cooking.js"></script>
+  <script src="js/enemy.js"></script>
+  <script src="js/pathfinding.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/title.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
