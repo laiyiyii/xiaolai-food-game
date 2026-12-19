@@ -8,7 +8,8 @@ const SCENES = {
   garden:  { id: 'garden',  name: '花园', color: '#3a5a3a', exits: { bottom: 'kitchen', right: 'pavilion' } },
   fair:    { id: 'fair',    name: '庙会', color: '#5a3a2e', exits: { top: 'market' } },
   pavilion:{ id: 'pavilion', name: '凉亭', color: '#3a4a3a', exits: { left: 'garden' } },
-  riverside:{ id: 'riverside', name: '河边', color: '#3a5a6e', exits: { left: 'field' } }
+  riverside:{ id: 'riverside', name: '河边', color: '#3a5a6e', exits: { left: 'field' } },
+  gallery:  { id: 'gallery',  name: '通关房间', color: '#6a5a3a', exits: {} }
 };
 
 // ============ 出口参数 ============
@@ -79,6 +80,8 @@ function enterScene(newSceneId, entrySide) {
 
 // 检测玩家是否走到出口并切换（在 update 末尾调用）
 function checkExits() {
+  // 通关房间：下方出口回到标题（不切换场景）
+  if (currentScene === 'gallery') { checkGalleryExit(); return; }
   for (const exit of getExits()) {
     if (rectCollide(player.x, player.y, player.size, player.size, exit.rect.x, exit.rect.y, exit.rect.w, exit.rect.h)) {
       // 未接受任务时不能去集市（提示由 drawExit 显示）
@@ -118,6 +121,7 @@ function drawScene() {
   for (const exit of getExits()) {
     drawExit(exit);
   }
+  if (currentScene === 'gallery') drawGalleryExit();
 }
 
 function drawExit(exit) {
@@ -267,12 +271,35 @@ const SCENE_MAPS = {
       '.......~~~PPPPPPPPPP',
       '.......~~~PPPPPPPPPP'
     ]
+  },
+  gallery: {
+    tiles: {
+      '.': { key: 'tiles/plaza', color: '#b5a68c' },
+      '#': { key: 'tiles/floor_stone', color: '#8a8a86' }
+    },
+    map: [
+      '####################',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '########....########'
+    ]
   }
 };
 
 // 障碍物字符（与田野一致）：T 树 / S 石头 / P 水
 function isSceneSolidChar(ch) {
-  return ch === 'T' || ch === 'S' || ch === 'P';
+  return ch === 'T' || ch === 'S' || ch === 'P' || ch === '#';
 }
 
 // 绘制新场景瓦片地图
@@ -326,6 +353,15 @@ function isObjectBlocked(x, y, w, h) {
   return false;
 }
 
+// 通关房间展板阻挡（32×32 碰撞物件，仅 gallery 场景）
+function isExhibitBlocked(x, y, w, h) {
+  if (currentScene !== 'gallery') return false;
+  for (const b of EXHIBITS) {
+    if (rectCollide(x, y, w, h, b.x, b.y, b.size, b.size)) return true;
+  }
+  return false;
+}
+
 // 判断某个像素矩形是否可走（田野 / 新场景瓦片障碍 + 装饰物阻挡）
 function isWalkable(x, y, w, h) {
   const isField = (currentScene === 'field');
@@ -345,6 +381,7 @@ function isWalkable(x, y, w, h) {
     }
   }
   if (isObjectBlocked(x, y, w, h)) return false;
+  if (isExhibitBlocked(x, y, w, h)) return false;
   return true;
 }
 
@@ -392,4 +429,56 @@ function drawField() {
       else drawSprite('tiles/pond', x, y, 32, 32, '#2e6a9e');
     }
   }
+}
+
+// ============ 通关房间（gallery，从标题进入，不读写存档） ============
+let inGallery = false;   // 是否在通关房间（不计游戏时间、不触发存档）
+
+function enterGallery() {
+  inGallery = true;
+  currentScene = 'gallery';
+  player.x = (CANVAS_WIDTH - player.size) / 2;
+  player.y = CANVAS_HEIGHT - player.size - EXIT_INSET;   // 从下方入口进入
+  player.facing = 'up';
+  enemies = [];
+  currentDialogue = null;
+  currentNpcId = null;
+  menuConfirm = null;
+  startPlaying();
+}
+
+function leaveGallery() {
+  inGallery = false;
+  menuConfirm = null;
+  gotoTitle();
+}
+
+function confirmLeaveGallery() {
+  if (menuConfirm) return;
+  startConfirm('回到标题？', leaveGallery);
+}
+
+function getGalleryExitRect() {
+  return { x: (CANVAS_WIDTH - EXIT_HEIGHT) / 2, y: CANVAS_HEIGHT - EXIT_THICKNESS, w: EXIT_HEIGHT, h: EXIT_THICKNESS };
+}
+
+function checkGalleryExit() {
+  if (menuConfirm) return;
+  const r = getGalleryExitRect();
+  if (rectCollide(player.x, player.y, player.size, player.size, r.x, r.y, r.w, r.h)) {
+    confirmLeaveGallery();
+  }
+}
+
+function drawGalleryExit() {
+  const r = getGalleryExitRect();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.textAlign = 'center';
+  ctx.font = '12px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+  ctx.fillRect(r.x - 40, r.y - 20, r.w + 80, 16);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('回到标题', r.x + r.w / 2, r.y - 8);
+  ctx.textAlign = 'start';
 }

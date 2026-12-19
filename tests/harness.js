@@ -12,7 +12,7 @@ const vm = require('vm');
 const SCRIPTS = [
   'config.js', 'assets.js', 'data.js', 'input.js', 'player.js',
   'dialogue.js', 'quest.js', 'scene.js', 'save.js', 'menu.js',
-  'cooking.js', 'enemy.js', 'pathfinding.js', 'battle.js', 'title.js', 'main.js'
+  'cooking.js', 'enemy.js', 'pathfinding.js', 'battle.js', 'title.js', 'ending.js', 'exhibits.js', 'main.js'
 ];
 
 // 游戏脚本目录：默认 ../js；可用环境变量 GAME_JS_DIR 覆盖（变异测试时指向 tests/mutation_tmp）

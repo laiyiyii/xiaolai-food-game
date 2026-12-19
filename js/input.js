@@ -18,8 +18,8 @@ function normKey(key) {
 // 按下按键
 window.addEventListener('keydown', (e) => {
   // 菜单 / 图鉴 / 做菜 / 战斗 / Boss 剧情 / 结局时暂停游戏按键
-  if (gameState !== 'playing' || menuState !== 'none' || encyclopediaOpen || cookState !== 'none' || battleState !== 'none' ||
-      bossIntroStage !== 'none' || endingPhase !== 'none' || riddleActive) return;
+  if (gameState !== 'playing' || menuState !== 'none' || exhibitOpen || encyclopediaOpen || cookState !== 'none' || battleState !== 'none' ||
+      bossIntroStage !== 'none' || endingPhase !== 'none' || riddleActive || bossChoiceActive) return;
   // 记录“按住”状态，支持长按连续移动
   const k = normKey(e.key);
   if (k in keys) {
@@ -30,7 +30,12 @@ window.addEventListener('keydown', (e) => {
   // 忽略长按产生的重复触发（E / 1 / 2 按一下触发一次）
   if (e.repeat) return;
   // handleInteract / chooseOption 定义在 dialogue.js 中（运行时才被调用）
-  if (e.key === 'e' || e.key === 'E') { e.preventDefault(); handleInteract(); }
+  if (e.key === 'e' || e.key === 'E') {
+    e.preventDefault();
+    handleInteract();
+    // 若交互过程中打开了菜单（如 boss_prep 自动存档），阻止同一个 E 键再被菜单当成“切到下一标签”
+    if (menuState !== 'none') e.stopImmediatePropagation();
+  }
   else if (e.key === '1') { e.preventDefault(); chooseOption(0); }
   else if (e.key === '2') { e.preventDefault(); chooseOption(1); }
 });

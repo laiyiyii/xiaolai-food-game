@@ -11,10 +11,11 @@ const KEY_FUNCTIONS = [
   // 存档
   'saveGame', 'loadSave', 'saveToSlot', 'loadFromSlot', 'deleteSlot',
   'getSlotSummary', 'formatPlayTime', 'migrateSave', 'applySave', 'resetToDefaults', 'getLatestSave',
+  'loadMeta', 'unlockEnding', 'getUnlockedEndings',
   // 场景
   'enterScene', 'checkExits', 'isWalkable', 'drawScene',
   // 寻路
-  'findPath', 'isTileWalkable',
+  'findPath', 'isTileWalkable', 'isMapWalkable',
   // 战斗
   'startBattle', 'fleeBattle', 'endBattle', 'chooseSkill', 'answerQuiz',
   // 任务
@@ -24,11 +25,14 @@ const KEY_FUNCTIONS = [
   // 做菜 / 图鉴
   'openCooking', 'finishDish', 'drawEncyclopedia', 'drawCooking',
   // 菜单
-  'openMainMenu', 'drawSlotList', 'handleSlotConfirm',
+  'openMainMenu', 'openSaveScreen', 'switchTabById', 'slotListMode', 'drawSlotList', 'handleSlotConfirm',
   // 精怪
   'updateEnemies', 'syncEnemies',
-  // 标题
-  'gotoTitle', 'startNewGame', 'drawTitle',
+  // 标题 / 结局
+  'gotoTitle', 'startNewGame', 'drawTitle', 'getEndingLayout',
+  // 通关房间
+  'enterGallery', 'leaveGallery', 'getTitleItems', 'titleGalleryUnlocked', 'getGalleryExitRect',
+  'openExhibit', 'closeExhibit', 'drawExhibits', 'drawExhibitPanel', 'getNearbyExhibit',
   // 资源 / 玩家
   'drawSprite', 'getNearbyNpc'
 ];

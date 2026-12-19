@@ -12,6 +12,43 @@ const SLOT_KEYS = [                     // 手动槽 key：food_game_slot_1 ~ fo
 const LEGACY_MANUAL_KEY = 'food_game_save_manual';   // 旧版手动存档 key（迁移用，保留不删）
 const MANUAL_SAVE_KEY = SLOT_KEYS[0];                // 兼容旧菜单：手动存档/读取手动存档暂时指向 slot_1
 
+// ============ 通关结局全局记录（独立于所有存档槽，只增不减） ============
+const META_KEY = 'food_game_meta';
+
+// 读取全局记录；缺失或损坏时返回空记录，不抛异常
+function loadMeta() {
+  try {
+    const raw = localStorage.getItem(META_KEY);
+    if (!raw) return { version: 1, endings: [] };
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { version: 1, endings: [] };
+    const endings = Array.isArray(data.endings)
+      ? data.endings.filter((x) => x === 'reunion' || x === 'guard')
+      : [];
+    return { version: 1, endings: endings };
+  } catch (e) {
+    return { version: 1, endings: [] };
+  }
+}
+
+function getUnlockedEndings() {
+  return loadMeta().endings;
+}
+
+// 把某个结局加入全局记录；已存在则返回 false（不重复），只增不减
+function unlockEnding(type) {
+  if (type !== 'reunion' && type !== 'guard') return false;
+  const meta = loadMeta();
+  if (meta.endings.indexOf(type) >= 0) return false;
+  meta.endings.push(type);
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // 运行期状态（随存档读写）
 let playTimeSec = 0;        // 累计游戏秒数
 let autoReason = '';        // 最近一次自动存档的原因
@@ -50,6 +87,7 @@ function buildSave(reason) {
     questState: { ...questState },
     questProgress: { ...questProgress },
     allDishesDone: allDishesDone,
+    cameoTutorialDone: cameoTutorialDone,
     playTimeSec: Math.max(0, Math.floor(playTimeSec || 0)),
     autoReason: (typeof reason === 'string') ? reason : '',
     savedAt: Date.now()
@@ -58,6 +96,7 @@ function buildSave(reason) {
 
 // 自动保存（接受任务 / 切换场景 / 做成菜 / 战斗胜利 等，传入触发原因）
 function saveGame(reason) {
+  if (inGallery) return false;   // 通关房间不写存档
   try {
     const data = buildSave(reason || autoReason || '自动存档');
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -159,6 +198,7 @@ function migrateSave(input) {
     questState: questState,
     questProgress: questProgress,
     allDishesDone: (typeof data.allDishesDone === 'boolean') ? data.allDishesDone : false,
+    cameoTutorialDone: (typeof data.cameoTutorialDone === 'boolean') ? data.cameoTutorialDone : false,
     playTimeSec: playTime,
     autoReason: reason,
     savedAt: savedAt
@@ -302,14 +342,17 @@ function applySave(data) {
   bossDefeated = !!data.bossDefeated;
   ending = (typeof data.ending === 'string') ? data.ending : '';
   bossIntroDone = !!data.bossIntroDone;
-  bossIntroTriggered = false;   // 读档 = 新会话，重置 Boss 剧情内存标记
+  tutorialHintFrames = 0;       // 读档不显示新手引导提示
   allDishesDone = !!data.allDishesDone;
+  cameoTutorialDone = !!data.cameoTutorialDone;
   questState = (data.questState && typeof data.questState === 'object' && !Array.isArray(data.questState)) ? data.questState : {};
   questProgress = (data.questProgress && typeof data.questProgress === 'object' && !Array.isArray(data.questProgress)) ? data.questProgress : {};
   // 读档后游戏时间继续累加
   playTimeSec = (typeof data.playTimeSec === 'number' && isFinite(data.playTimeSec) && data.playTimeSec >= 0) ? data.playTimeSec : 0;
   autoReason = (typeof data.autoReason === 'string') ? data.autoReason : '';
   resetRiddleTransient();
+  // 兼容旧存档：把存档里已通关的结局合并进全局记录（只增不减）
+  if (data.ending === 'reunion' || data.ending === 'guard') unlockEnding(data.ending);
 }
 
 // 新游戏：回到默认状态，只清自动存档（保留手动存档槽位），游戏时间清零
@@ -327,10 +370,11 @@ function resetToDefaults() {
   bossDefeated = false;
   ending = '';
   bossIntroDone = false;
-  bossIntroTriggered = false;   // 新游戏重置内存标记
   allDishesDone = false;
+  cameoTutorialDone = false;
   playTimeSec = 0;
   autoReason = '';
+  tutorialHintFrames = 180;   // 新游戏开局显示新手引导提示（约 3 秒后淡出）
   resetQuests();
   clearSave(SAVE_KEY);
 }

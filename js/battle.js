@@ -9,8 +9,7 @@ let fleeCooldown = 0;         // 逃跑冷却（帧）
 // Boss 存档字段
 let bossDefeated = false;     // 是否已击败 Boss
 let ending = '';              // 结局（'' / reunion / guard）
-let bossIntroDone = false;    // Boss 剧情是否已触发（写入存档）
-let bossIntroTriggered = false;  // 本次游戏内 Boss 剧情是否已触发（仅内存，不写入存档）
+let bossIntroDone = false;    // Boss 剧情是否已触发（保留存档字段以兼容旧档，但不再读取）
 
 // Boss 相关状态
 let battleIsBoss = false;     // 当前战斗是否是 Boss 战
@@ -25,9 +24,11 @@ let bossIntroPending = false; // 外婆对话结束后进入提示
 let bossIntroStage = 'none';  // none / hint
 let bossIntroFrames = 0;
 
-// 结局流程
-let endingPhase = 'none';     // none / choice / pages
-let endingPage = 0;
+// 结局流程（战后对话 → 选择框 → 短对话 → showEnding 占位）
+let endingPhase = 'none';     // 兼容保留，始终为 none
+let endingChoice = '';        // 选择结果（内存变量，不写入存档）
+let bossChoiceActive = false; // 战后选择框是否打开
+let bossChoiceCursor = 0;     // 选择框光标
 
 // ============ 战斗界面：菜单 / 打字机 / 动画 ============
 let battleMenuLayer = 'root';   // root / attack / cook / item（quiz 由 quizQuestion 决定）
@@ -53,17 +54,9 @@ function checkBattleTrigger() {
   }
 }
 
-// Boss 剧情触发（三道菜都做成后回到餐桌）
-function checkBossTrigger() {
-  if (bossDefeated || bossIntroTriggered) return;   // 不再依赖存档字段 bossIntroDone
-  if (currentScene !== 'table') return;
-  if (!(cookedDishes.has('jiaozi') && cookedDishes.has('tofu') && cookedDishes.has('tangyuan'))) return;
-  bossIntroTriggered = true;
-  bossIntroDone = true;
-  bossIntroPending = true;
-  currentNpcId = 'grandma_table';
-  currentDialogue = DIALOGUES['boss_intro'];
-  saveGame('触发 Boss 剧情');
+// Boss 前置剧情资格：三道必做菜都做成且未击败 Boss（不再依赖存档字段 bossIntroDone）
+function canTriggerBossPrep() {
+  return !bossDefeated && cookedDishes.has('jiaozi') && cookedDishes.has('tofu') && cookedDishes.has('tangyuan');
 }
 
 // Boss 剧情提示阶段推进
@@ -269,9 +262,12 @@ function endBattle(result) {
 
   if (result === 'victory') {
     if (wasBoss) {
-      // Boss 胜利：进入结局选择（先不存档，结局完成后才存）
-      endingPhase = 'choice';
-      endingPage = 0;
+      // Boss 胜利：进入战后对话（先不存档，结局确定后才存）
+      bossChoiceActive = false;
+      bossChoiceCursor = 0;
+      currentNpcId = 'boss';
+      currentDialogue = DIALOGUES['boss_after_1'];
+      showNode();
       return;
     }
     // 胜利掉落对应食材（不重复掉落）
@@ -280,8 +276,7 @@ function endBattle(result) {
     saveGame('战斗胜利');
   } else if (result === 'defeat') {
     if (wasBoss) {
-      bossIntroDone = false;      // Boss 状态重置，可再次触发
-      bossIntroTriggered = false; // 内存标记一并重置
+      bossIntroDone = false;      // 兼容旧存档字段（不再被读取）
     }
     // 失败：回厨房并回满血
     currentScene = 'kitchen';
@@ -295,6 +290,14 @@ function endBattle(result) {
 
 // 战斗按键
 window.addEventListener('keydown', (e) => {
+  if (bossChoiceActive) {
+    if (e.repeat) return;
+    const k = e.key;
+    if (k === 'w' || k === 'W' || k === 'ArrowUp') { e.preventDefault(); bossChoiceCursor = 0; }
+    else if (k === 's' || k === 'S' || k === 'ArrowDown') { e.preventDefault(); bossChoiceCursor = 1; }
+    else if (k === 'Enter') { e.preventDefault(); confirmBossChoice(); }
+    return;
+  }
   if (battleState === 'none') return;
   if (e.repeat) return;
   const k = e.key;
@@ -730,77 +733,46 @@ function drawBossIntro() {
   ctx.textAlign = 'start';
 }
 
-// 选择结局
-function chooseEnding(endId) {
-  ending = endId;
-  endingPage = 0;
-  endingPhase = 'pages';
+// 战后选择框确认（Enter）
+function confirmBossChoice() {
+  if (!bossChoiceActive) return;
+  bossChoiceActive = false;
+  const choice = (bossChoiceCursor === 0) ? 'reunion' : 'guard';
+  endingChoice = choice;   // 选择结果记录在内存变量
+  currentDialogue = DIALOGUES[choice === 'reunion' ? 'boss_invite_1' : 'boss_leave_1'];
+  showNode();
 }
 
-// 结束结局流程
-function finishEnding() {
-  endingPhase = 'none';
-  bossDefeated = true;
-  saveGame('通关结局');
-  gotoTitle();   // 结局后回到标题界面，不再回到游戏里
-}
+// 结局画面（showEnding）已移到 js/ending.js
 
-// 绘制结局
-function drawEnding() {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
-  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
+// 战后选择框绘制（半透明深褐底 + 金色细边，位于对话框上方）
+function drawBossChoice() {
+  if (!bossChoiceActive) return;
+  const w = 260, h = 92;
+  const x = (CANVAS_WIDTH - w) / 2;
+  const y = 236;
+  ctx.fillStyle = 'rgba(43, 28, 22, 0.92)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#d8b060';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
 
-  if (endingPhase === 'choice') {
-    ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
-    ctx.fillText('馋嘴怪说：', CANVAS_WIDTH / 2, 120);
-    ctx.font = '16px "Microsoft YaHei", sans-serif';
-    ctx.fillText('“我只是……太孤单了，想尝尝团圆的味道。”', CANVAS_WIDTH / 2, 170);
-    ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
-    ctx.fillText('你的选择：', CANVAS_WIDTH / 2, 230);
-    ctx.font = '16px "Microsoft YaHei", sans-serif';
-    ctx.fillText('1. 一起吃团圆饭（结局：团圆）', CANVAS_WIDTH / 2, 280);
-    ctx.fillText('2. 让它离开（结局：守护）', CANVAS_WIDTH / 2, 320);
-  } else if (endingPhase === 'pages') {
-    ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
-    ctx.fillText('结局 · ' + ENDINGS[ending].name, CANVAS_WIDTH / 2, 80);
-    ctx.font = '17px "Microsoft YaHei", sans-serif';
-    const lines = wrapText(ENDINGS[ending].pages[endingPage], CANVAS_WIDTH - 160);
-    let y = 160;
-    for (const line of lines) {
-      ctx.fillText(line, CANVAS_WIDTH / 2, y);
-      y += 30;
-    }
-    if (endingPage >= 2) {
-      ctx.fillStyle = '#ffd700';
-      ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
-      ctx.fillText('感谢游玩', CANVAS_WIDTH / 2, 360);
-      ctx.fillStyle = '#aaaaaa';
-      ctx.font = '14px "Microsoft YaHei", sans-serif';
-      ctx.fillText('按 Enter 返回', CANVAS_WIDTH / 2, 400);
+  const options = ['邀请它一起吃饭', '让它离开'];
+  ctx.font = '16px "Microsoft YaHei", sans-serif';
+  for (let i = 0; i < options.length; i++) {
+    const oy = y + 20 + i * 40;
+    const sel = (i === bossChoiceCursor);
+    ctx.textAlign = 'center';
+    if (sel) {
+      ctx.fillStyle = '#ff4444';
+      ctx.fillText('▶', x + 42, oy);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(options[i], x + w / 2 + 10, oy);
     } else {
-      ctx.fillStyle = '#aaaaaa';
-      ctx.font = '14px "Microsoft YaHei", sans-serif';
-      ctx.fillText('按 E 翻页', CANVAS_WIDTH / 2, 400);
+      ctx.fillStyle = '#e8e2d4';
+      ctx.fillText(options[i], x + w / 2, oy);
     }
   }
   ctx.textAlign = 'start';
 }
-
-// 结局按键
-window.addEventListener('keydown', (e) => {
-  if (endingPhase === 'none') return;
-  if (e.repeat) return;
-  if (endingPhase === 'choice') {
-    if (e.key === '1') { e.preventDefault(); chooseEnding('reunion'); }
-    else if (e.key === '2') { e.preventDefault(); chooseEnding('guard'); }
-  } else if (endingPhase === 'pages') {
-    if (e.key === 'e' || e.key === 'E') {
-      if (endingPage < 2) endingPage++;
-    } else if (e.key === 'Enter') {
-      if (endingPage >= 2) finishEnding();
-    }
-  }
-});
 

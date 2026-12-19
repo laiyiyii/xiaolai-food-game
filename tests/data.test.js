@@ -209,7 +209,7 @@ test('通关可达性：22 种食材、8 道菜、Boss 战可达', () => {
       if (!reachable.has(t)) { reachable.add(t); queue.push(t); }
     }
   }
-  for (const id in scenes) if (!reachable.has(id)) problems.push('场景不可达: ' + id);
+  for (const id in scenes) if (!reachable.has(id) && id !== 'gallery') problems.push('场景不可达: ' + id);
 
   const sources = {};
   for (const e of enemies) sources[e.ingredient] = sources[e.ingredient] || '精怪:' + e.id;
@@ -236,5 +236,134 @@ test('通关可达性：22 种食材、8 道菜、Boss 战可达', () => {
   for (const id of ['jiaozi', 'tofu', 'tangyuan']) if (!dishes[id]) problems.push('Boss 前置菜不存在: ' + id);
 
   assert.deepStrictEqual(problems, [], '可达性问题 ' + problems.length + ' 处:\n' + problems.join('\n'));
+});
+
+test('彩蛋 NPC：全部朝向图已登记且文件存在', () => {
+  const g = createGame();
+  const manifest = g.run('ASSETS_MANIFEST');
+  const assetsRoot = g.run('ASSETS_ROOT');
+  const problems = [];
+  for (const n of ['weiaola', 'ailin', 'dahaiyuan']) {
+    for (const d of ['down', 'up', 'left', 'right']) {
+      const file = n + '_' + d;
+      if (!manifest.characters || !manifest.characters.includes(file)) {
+        problems.push('未登记: ' + file);
+        continue;
+      }
+      if (!fs.existsSync(path.join(ROOT, assetsRoot, 'characters', file + '.png'))) {
+        problems.push('文件不存在: ' + file + '.png');
+      }
+    }
+  }
+  assert.deepStrictEqual(problems, [], '彩蛋图片问题 ' + problems.length + ' 处:\n' + problems.join('\n'));
+});
+
+test('通关房间：gallery 场景、5 位讲解员数据与摆放合法', () => {
+  const g = createGame();
+  const scenes = g.run('SCENES');
+  const npcs = g.run('NPCS');
+  const objects = g.run('OBJECTS');
+  const maps = g.run('SCENE_MAPS');
+  const dialogues = g.run('DIALOGUES');
+  const W = g.run('CANVAS_WIDTH'), H = g.run('CANVAS_HEIGHT');
+  const EH = g.run('EXIT_HEIGHT'), TH = g.run('EXIT_THICKNESS');
+  const problems = [];
+
+  if (!scenes.gallery) problems.push('缺少 gallery 场景');
+  if (!maps.gallery) problems.push('缺少 gallery 瓦片地图');
+  if (!maps.gallery || !Array.isArray(maps.gallery.map) || maps.gallery.map.length !== 15) problems.push('gallery 地图不是 15 行');
+
+  const expected = [
+    ['xiaoshe', 'gallery_she_1'],
+    ['xiaojin', 'gallery_jin_1'],
+    ['xiaodang', 'gallery_dang_1'],
+    ['xiaoce', 'gallery_ce_1'],
+    ['zhizuoren', 'gallery_maker_1']
+  ];
+  const gnpcs = npcs.gallery || [];
+  for (const [id, startId] of expected) {
+    const n = gnpcs.find((x) => x.id === id);
+    if (!n) { problems.push('缺少讲解员: ' + id); continue; }
+    if (n.dialogue !== startId) problems.push('讲解员:' + id + ' 起始对话应为 ' + startId + ' 实际 ' + n.dialogue);
+    let node = dialogues[n.dialogue], count = 0;
+    const seen = new Set();
+    while (node && !seen.has(node.id)) {
+      seen.add(node.id);
+      count++;
+      node = node.next ? dialogues[node.next] : null;
+    }
+    if (count < 4) problems.push('讲解员:' + id + ' 对话少于 4 句: ' + count);
+  }
+
+  const rects = gnpcs.map((n) => ({ id: n.id, x: n.x, y: n.y, w: n.size, h: n.size }));
+  const exitR = { x: (W - EH) / 2, y: H - TH, w: EH, h: TH };
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      if (overlap(rects[i], rects[j])) problems.push('讲解员重叠: ' + rects[i].id + ' & ' + rects[j].id);
+      if (Math.abs(rects[i].x - rects[j].x) < 96 && Math.abs(rects[i].y - rects[j].y) < 96) problems.push('讲解员间隔不足 2 瓦片: ' + rects[i].id + ' & ' + rects[j].id);
+    }
+    for (const o of (objects.gallery || [])) {
+      if (!o.blocking) continue;
+      const w = o.w || 1, h = o.h || 1;
+      if (overlap(rects[i], { x: o.x * 32, y: o.y * 32, w: w * 32, h: h * 32 })) problems.push('讲解员:' + rects[i].id + ' 与阻挡物重叠: ' + o.id);
+    }
+    if (overlap(rects[i], exitR)) problems.push('讲解员:' + rects[i].id + ' 压住出口');
+  }
+
+  // 中间 5×3 空地（cols 8-12, rows 6-8）只放展板，不放其它物件/讲解员
+  const mid = { x: 8 * 32, y: 6 * 32, w: 5 * 32, h: 3 * 32 };
+  for (const o of (objects.gallery || [])) {
+    const w = o.w || 1, h = o.h || 1;
+    if (overlap(mid, { x: o.x * 32, y: o.y * 32, w: w * 32, h: h * 32 })) problems.push('对象压住中间空地: ' + o.id);
+  }
+  for (const n of rects) if (overlap(mid, n)) problems.push('讲解员压住中间空地: ' + n.id);
+
+  // 展板：3 块，位于中间空地，不与讲解员/阻挡物/出口重叠
+  const exhibits = g.run('EXHIBITS');
+  if (!Array.isArray(exhibits) || exhibits.length !== 3) problems.push('EXHIBITS 应为 3 块展板');
+  for (const ex of (exhibits || [])) {
+    if (ex.size !== 32) problems.push('展板:' + ex.id + ' 尺寸不是 32');
+    const r = { x: ex.x, y: ex.y, w: ex.size, h: ex.size };
+    if (ex.x < mid.x || ex.y < mid.y || ex.x + ex.size > mid.x + mid.w || ex.y + ex.size > mid.y + mid.h) problems.push('展板:' + ex.id + ' 不在中间空地');
+    for (const n of rects) if (overlap(r, n)) problems.push('展板:' + ex.id + ' 与讲解员重叠: ' + n.id);
+    for (const o of (objects.gallery || [])) {
+      if (!o.blocking) continue;
+      const w = o.w || 1, h = o.h || 1;
+      if (overlap(r, { x: o.x * 32, y: o.y * 32, w: w * 32, h: h * 32 })) problems.push('展板:' + ex.id + ' 与阻挡物重叠: ' + o.id);
+    }
+    if (overlap(r, exitR)) problems.push('展板:' + ex.id + ' 压住出口');
+  }
+
+  assert.deepStrictEqual(problems, [], '通关房间问题 ' + problems.length + ' 处:\n' + problems.join('\n'));
+});
+
+test('彩蛋 NPC：位置不与阻挡物、出口、其他 NPC 重叠', () => {
+  const g = createGame();
+  const npcs = g.run('NPCS');
+  const objects = g.run('OBJECTS');
+  const scenes = g.run('SCENES');
+  const W = g.run('CANVAS_WIDTH'), H = g.run('CANVAS_HEIGHT');
+  const EH = g.run('EXIT_HEIGHT'), TH = g.run('EXIT_THICKNESS');
+  const cameoIds = ['weiaola', 'ailin', 'dahaiyuan'];
+  const problems = [];
+  const all = [];
+  for (const s in npcs) for (const n of npcs[s]) all.push({ id: n.id, scene: s, x: n.x, y: n.y, size: n.size });
+  const cameos = all.filter((n) => cameoIds.includes(n.id));
+  for (const c of cameos) {
+    const cr = { x: c.x, y: c.y, w: c.size, h: c.size };
+    for (const o of all) {
+      if (o.id === c.id) continue;
+      if (overlap(cr, { x: o.x, y: o.y, w: o.size, h: o.size })) problems.push('彩蛋:' + c.id + ' 与其他 NPC 重叠: ' + o.id);
+    }
+    for (const o of (objects[c.scene] || [])) {
+      if (!o.blocking) continue;
+      const w = o.w || 1, h = o.h || 1;
+      if (overlap(cr, { x: o.x * 32, y: o.y * 32, w: w * 32, h: h * 32 })) problems.push('彩蛋:' + c.id + ' 与阻挡物重叠: ' + o.id);
+    }
+    for (const side in (scenes[c.scene].exits || {})) {
+      if (overlap(cr, exitRect(side, W, H, EH, TH))) problems.push('彩蛋:' + c.id + ' 与 ' + side + ' 出口重叠');
+    }
+  }
+  assert.deepStrictEqual(problems, [], '彩蛋位置问题 ' + problems.length + ' 处:\n' + problems.join('\n'));
 });
 

@@ -3,10 +3,15 @@ const TILE = 32;
 
 let showDebug = false;   // F2 切换网格/路径调试显示
 
-// 某个瓦片是否可走（只看田野地图）
+// 判断某张地图上 (tx,ty) 是否可走（map 为字符串数组，'.' 为可走空地）
+function isMapWalkable(map, tx, ty) {
+  if (tx < 0 || ty < 0 || ty >= map.length || tx >= map[ty].length) return false;
+  return map[ty][tx] === '.';
+}
+
+// 某个瓦片是否可走（田野地图，保留给调试与旧调用）
 function isTileWalkable(tx, ty) {
-  if (tx < 0 || ty < 0 || tx >= 20 || ty >= 15) return false;
-  return FIELD_MAP[ty][tx] === '.';
+  return isMapWalkable(FIELD_MAP, tx, ty);
 }
 
 // 曼哈顿距离
@@ -14,11 +19,13 @@ function manhattan(a, b) {
   return Math.abs(a.tx - b.tx) + Math.abs(a.ty - b.ty);
 }
 
-// 四方向 A* 寻路：返回瓦片路径数组（含起点），无路径返回 null
-function findPath(startX, startY, goalX, goalY) {
+// 四方向 A* 寻路：startX/startY/goalX/goalY 为像素坐标；map 可选，默认田野地图 FIELD_MAP
+// 返回瓦片路径数组（含起点），无路径返回 null
+function findPath(startX, startY, goalX, goalY, map) {
+  const m = map || FIELD_MAP;
   const start = { tx: Math.floor(startX / TILE), ty: Math.floor(startY / TILE) };
   const goal = { tx: Math.floor(goalX / TILE), ty: Math.floor(goalY / TILE) };
-  if (!isTileWalkable(start.tx, start.ty) || !isTileWalkable(goal.tx, goal.ty)) return null;
+  if (!isMapWalkable(m, start.tx, start.ty) || !isMapWalkable(m, goal.tx, goal.ty)) return null;
   if (start.tx === goal.tx && start.ty === goal.ty) return [{ x: start.tx, y: start.ty }];
 
   const key = (tx, ty) => tx + ',' + ty;
@@ -49,7 +56,7 @@ function findPath(startX, startY, goalX, goalY) {
 
     for (const [dx, dy] of dirs) {
       const nx = cur.tx + dx, ny = cur.ty + dy;
-      if (!isTileWalkable(nx, ny)) continue;
+      if (!isMapWalkable(m, nx, ny)) continue;
       const nk = key(nx, ny);
       const tg = g.get(ck) + 1;
       if (!g.has(nk) || tg < g.get(nk)) {

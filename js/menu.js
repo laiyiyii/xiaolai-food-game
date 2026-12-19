@@ -5,6 +5,8 @@ let menuIndex = 0;            // 标题“读取存档”页光标（0 自动档
 
 // 标签页状态（7 项：状态 / 物品 / 食材 / 任务 / 存档 / 读取 / 系统）
 const MENU_TABS = ['状态', '物品', '食材', '任务', '存档', '读取', '系统'];
+// 标签 id（与 MENU_TABS 顺序一一对应；按 id 定位标签，避免新增标签后数字序号错位）
+const MENU_TAB_IDS = ['status', 'items', 'ingredients', 'quests', 'save', 'load', 'system'];
 let menuTab = 0;              // 当前标签
 let menuCursor = [0, 0, 0, 0, 0, 0, 0];  // 每个标签的光标
 let menuScroll = [0, 0, 0, 0, 0, 0, 0];  // 每个标签的滚动偏移
@@ -92,6 +94,12 @@ function startConfirm(text, onYes) {
   menuConfirmIndex = 0;
 }
 
+// 通关房间：Esc 先处理离开确认（有确认框则取消，否则弹出）
+function handleGalleryEscape() {
+  if (menuConfirm) { menuConfirm = null; return; }
+  confirmLeaveGallery();
+}
+
 function handleEscape() {
   if (menuConfirm) { menuConfirm = null; return; }
   // 标题界面：读取页 Esc 关闭
@@ -154,11 +162,28 @@ function switchTab(t) {
   menuConfirmIndex = 0;
   menuBottomNote = '';
   // 首次进入读取页：默认停在最近（savedAt 最大）的存档上
-  if (menuTab === 5 && !loadTabInit) {
+  if (currentTabId() === 'load' && !loadTabInit) {
     loadTabInit = true;
-    menuCursor[5] = latestSlotIndex();
+    menuCursor[tabIndexById('load')] = latestSlotIndex();
   }
   updateScroll();
+}
+
+// 按 id 定位标签（避免用数字序号，新增标签后序号会错位）
+function tabIndexById(id) {
+  return MENU_TAB_IDS.indexOf(id);
+}
+function switchTabById(id) {
+  const i = tabIndexById(id);
+  if (i >= 0) switchTab(i);
+}
+function currentTabId() {
+  return MENU_TAB_IDS[menuTab];
+}
+// 当前标签对应的槽位模式：'save' / 'load' / null（非槽位页）
+function slotListMode() {
+  const id = currentTabId();
+  return (id === 'save' || id === 'load') ? id : null;
 }
 
 function setMenuCursor(i) {
@@ -209,12 +234,29 @@ function latestSlotIndex() {
   return best;
 }
 
+// 第一个空的手动槽（第 0 项是自动档，跳过）；没有空槽时停在第一个手动槽
+function firstFreeManualSlotIndex() {
+  const rows = getSlotRows();
+  for (let i = 1; i < rows.length; i++) {
+    const s = getSlotSummary(rows[i].key);
+    if (s.empty && !s.broken) return i;
+  }
+  return 1;
+}
+
+// 打开菜单并切到“存档”标签（保存模式），光标默认在第一个空的手动槽
+function openSaveScreen() {
+  openMainMenu();
+  switchTabById('save');
+  setMenuCursor(firstFreeManualSlotIndex());
+}
+
 // 槽位页光标移动：读取页跳过空/损坏槽，存档页自由移动
 function moveSlotCursor(delta) {
   const len = getMenuTabList(menuTab).length;
   if (len <= 0) return;
   const i = menuCursor[menuTab];
-  if (menuTab !== 5) {
+  if (slotListMode() !== 'load') {
     setMenuCursor((((i + delta) % len) + len) % len);
     return;
   }
@@ -258,8 +300,8 @@ function handleMainConfirm() {
     useMenuItem(item.id);
     return;
   }
-  if (menuTab === 4) { handleSlotConfirm('save'); return; }
-  if (menuTab === 5) { handleSlotConfirm('load'); return; }
+  if (slotListMode() === 'save') { handleSlotConfirm('save'); return; }
+  if (slotListMode() === 'load') { handleSlotConfirm('load'); return; }
   if (menuTab === 6) {
     if (item.id === 'resume') {
       menuState = 'none';
@@ -358,7 +400,7 @@ function isRightKey(e) { return e.key === 'd' || e.key === 'D' || e.key === 'Arr
 
 function handleMainKey(e) {
   const k = e.key;
-  const slotPage = (menuTab === 4 || menuTab === 5);
+  const slotPage = !!slotListMode();
   if (k === 'q' || k === 'Q' || k === 'ArrowLeft') { e.preventDefault(); switchTab(menuTab - 1); }
   else if (k === 'e' || k === 'E' || k === 'ArrowRight') { e.preventDefault(); switchTab(menuTab + 1); }
   else if (k === 'w' || k === 'W' || k === 'ArrowUp') {
@@ -392,8 +434,22 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     // 做菜 / 图鉴 / 战斗 / Boss 剧情 / 结局时，Esc 交给对应模块处理，不弹主菜单
     if (cookState !== 'none' || encyclopediaOpen || battleState !== 'none' ||
-        bossIntroStage !== 'none' || endingPhase !== 'none' || riddleActive) return;
+        bossIntroStage !== 'none' || endingPhase !== 'none' || riddleActive || bossChoiceActive) return;
+    if (exhibitOpen) { closeExhibit(); return; }         // 展板面板打开时 Esc 关闭面板
+    if (inGallery) { handleGalleryEscape(); return; }   // 通关房间：Esc 走离开确认
     handleEscape();
+    return;
+  }
+  // 通关房间：离开确认框按键（左右切换、Enter 确认）
+  if (inGallery && menuConfirm) {
+    if (isLeftKey(e) || isRightKey(e)) { e.preventDefault(); menuConfirmIndex = 1 - menuConfirmIndex; }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const onYes = menuConfirm.onYes;
+      menuConfirm = null;
+      onYes();
+    }
     return;
   }
   if (menuState === 'none') return;
@@ -479,9 +535,10 @@ function drawMainMenu() {
 
   drawMenuWindow();
   drawTabs();
-  if (menuTab === 4 || menuTab === 5) {
+  const slotMode = slotListMode();
+  if (slotMode) {
     // 存档/读取页：列表占满窗口，隐藏详情栏与底部栏
-    drawSlotList(menuTab === 4 ? 'save' : 'load');
+    drawSlotList(slotMode);
   } else {
     drawMenuListArea();
     drawMenuDetails();
@@ -793,7 +850,7 @@ function drawMenuBottom() {
 }
 
 function drawMenuKeyHints() {
-  const slotPage = (menuTab === 4 || menuTab === 5);
+  const slotPage = !!slotListMode();
   const text = slotPage ? 'Q/E 切页　W/S 选择　Enter 确认　X 删除　Esc 关闭'
                         : 'Q/E 切页　W/S 选择　Enter 确认　Esc 关闭';
   ctx.font = '12px "Microsoft YaHei", sans-serif';

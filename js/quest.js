@@ -243,6 +243,7 @@ function drawQuestTargets() {
 
 // ============ 头顶标记 ============
 function getQuestMarker(npc) {
+  if (npc.id === 'grandma_table' && canTriggerBossPrep()) return '！';   // Boss 前置剧情触发
   if (!npc.quest || !QUESTS[npc.quest]) return '';
   const s = questStatus(npc.quest);
   if (s === 'none') return '！';

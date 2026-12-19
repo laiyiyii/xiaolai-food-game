@@ -15,7 +15,15 @@ const ASSETS_MANIFEST = {
     'wangshu_down', 'wangshu_up', 'wangshu_left', 'wangshu_right',
     'lishen_down', 'lishen_up', 'lishen_left', 'lishen_right',
     'storyteller_down', 'storyteller_up', 'storyteller_left', 'storyteller_right',
-    'agui_down', 'laozhou_down', 'xiaodou_down', 'laoyiren_down', 'laoxuejiu_down'
+    'agui_down', 'laozhou_down', 'xiaodou_down', 'laoyiren_down', 'laoxuejiu_down',
+    'weiaola_down', 'weiaola_up', 'weiaola_left', 'weiaola_right',
+    'ailin_down', 'ailin_up', 'ailin_left', 'ailin_right',
+    'dahaiyuan_down', 'dahaiyuan_up', 'dahaiyuan_left', 'dahaiyuan_right',
+    'xiaoshe_down', 'xiaoshe_up', 'xiaoshe_left', 'xiaoshe_right',
+    'xiaojin_down', 'xiaojin_up', 'xiaojin_left', 'xiaojin_right',
+    'xiaodang_down', 'xiaodang_up', 'xiaodang_left', 'xiaodang_right',
+    'xiaoce_down', 'xiaoce_up', 'xiaoce_left', 'xiaoce_right',
+    'zhizuoren_down', 'zhizuoren_up', 'zhizuoren_left', 'zhizuoren_right'
   ],
   monsters: [
     'mianfen', 'zhurou', 'baicai', 'shengjiang', 'dacong', 'huangdou',

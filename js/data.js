@@ -14,7 +14,9 @@ const NPCS = {
     { id: 'grandma_table', name: '外婆', color: '#3498db', sprite: 'characters/grandma_down', x: 200, y: 160, size: 32, dialogue: 'grandma_table' }
   ],
   garden: [
-    { id: 'agui', name: '阿桂', color: '#7cb342', sprite: 'characters/agui_down', x: 300, y: 180, size: 32, quest: 'agui_flowers' }
+    { id: 'agui', name: '阿桂', color: '#7cb342', sprite: 'characters/agui_down', x: 300, y: 180, size: 32, quest: 'agui_flowers' },
+    { id: 'weiaola', name: '薇奥拉', color: '#c87ab8', sprite: 'characters/weiaola_right', x: 352, y: 384, size: 32, spriteH: 48, bobPhase: 0, cameo: 'weiaola' },
+    { id: 'ailin', name: '艾琳', color: '#e8b04a', sprite: 'characters/ailin_left', x: 432, y: 384, size: 32, spriteH: 48, bobPhase: Math.PI, cameo: 'ailin' }
   ],
   fair: [
     { id: 'xiaodou', name: '小豆', color: '#e8a33d', sprite: 'characters/xiaodou_down', x: 180, y: 180, size: 32, quest: 'xiaodou_riddle' },
@@ -24,7 +26,15 @@ const NPCS = {
     { id: 'laoxuejiu', name: '老学究', color: '#8d6e63', sprite: 'characters/laoxuejiu_down', x: 300, y: 180, size: 32, quest: 'laoxuejiu_chat' }
   ],
   riverside: [
-    { id: 'laozhou', name: '老周', color: '#4a90d9', sprite: 'characters/laozhou_down', x: 280, y: 220, size: 32, quest: 'laozhou_paddle' }
+    { id: 'laozhou', name: '老周', color: '#4a90d9', sprite: 'characters/laozhou_down', x: 280, y: 220, size: 32, quest: 'laozhou_paddle' },
+    { id: 'dahaiyuan', name: '大海原', color: '#3f7fb0', sprite: 'characters/dahaiyuan_right', x: 288, y: 320, size: 32, spriteH: 48, cameo: 'dahaiyuan' }
+  ],
+  gallery: [
+    { id: 'xiaoshe', name: '小设', color: '#e67e22', sprite: 'characters/xiaoshe_down', x: 96, y: 64, size: 32, spriteH: 48, dialogue: 'gallery_she_1' },
+    { id: 'xiaojin', name: '小径', color: '#27ae60', sprite: 'characters/xiaojin_down', x: 192, y: 64, size: 32, spriteH: 48, dialogue: 'gallery_jin_1' },
+    { id: 'xiaodang', name: '小档', color: '#2980b9', sprite: 'characters/xiaodang_down', x: 288, y: 64, size: 32, spriteH: 48, dialogue: 'gallery_dang_1' },
+    { id: 'xiaoce', name: '小测', color: '#8e44ad', sprite: 'characters/xiaoce_down', x: 384, y: 64, size: 32, spriteH: 48, dialogue: 'gallery_ce_1' },
+    { id: 'zhizuoren', name: '制作人', color: '#c0392b', sprite: 'characters/zhizuoren_down', x: 480, y: 64, size: 32, spriteH: 48, dialogue: 'gallery_maker_1' }
   ]
 };
 
@@ -272,6 +282,9 @@ function getIngredientName(id) {
 // ============ 休息点（厨房热汤，靠近按 E 回满血） ============
 const REST_POINT = { scene: 'kitchen', name: '热汤', color: '#d35400', x: 480, y: 120, size: 32 };
 
+// 新手引导提示（新游戏开局显示，读档不显示）
+const TUTORIAL_HINT = 'WASD 移动　E 对话';
+
 // ============ 场景装饰物（按场景配置） ============
 // 每项：{ id, img, x, y, blocking, w=1, h=1 }
 // x/y 为瓦片坐标（列/行）；w/h 为尺寸（瓦片数）。
@@ -316,7 +329,33 @@ const OBJECTS = {
     { id: 'dining_table', img: 'objects/dining_table', x: 9, y: 7, w: 2, h: 1, blocking: true },
     { id: 'lantern1', img: 'objects/lantern', x: 4, y: 7, blocking: false },
     { id: 'lantern2', img: 'objects/lantern', x: 15, y: 7, blocking: false },
-    { id: 'bench', img: 'objects/bench', x: 9, y: 11, w: 2, h: 1, blocking: true }
+    { id: 'bench', img: 'objects/bench', x: 9, y: 11, w: 2, h: 1, blocking: true },
+    // 上方墙：3 架子 + 4 坛子 + 横挂灯笼串（不阻挡）
+    { id: 'shelf1', img: 'objects/shelf', x: 3, y: 0, w: 1, h: 2, blocking: true },
+    { id: 'shelf2', img: 'objects/shelf', x: 9, y: 0, w: 1, h: 2, blocking: true },
+    { id: 'shelf3', img: 'objects/shelf', x: 15, y: 0, w: 1, h: 2, blocking: true },
+    { id: 'jar1', img: 'objects/jar', x: 4, y: 0, blocking: false },
+    { id: 'jar2', img: 'objects/jar', x: 5, y: 0, blocking: false },
+    { id: 'jar3', img: 'objects/jar', x: 10, y: 0, blocking: false },
+    { id: 'jar4', img: 'objects/jar', x: 11, y: 0, blocking: false },
+    { id: 'lantern_string1', img: 'objects/lantern_string', x: 1, y: 0, w: 2, h: 1, blocking: false },
+    { id: 'lantern_string2', img: 'objects/lantern_string', x: 6, y: 0, w: 3, h: 1, blocking: false },
+    { id: 'lantern_string3', img: 'objects/lantern_string', x: 12, y: 0, w: 3, h: 1, blocking: false },
+    { id: 'lantern_string4', img: 'objects/lantern_string', x: 16, y: 0, w: 3, h: 1, blocking: false },
+    // 四角：2 桶 + 2 箱
+    { id: 'barrel1', img: 'objects/barrel', x: 1, y: 1, blocking: true },
+    { id: 'crate1', img: 'objects/crate', x: 18, y: 1, blocking: true },
+    { id: 'barrel2', img: 'objects/barrel', x: 1, y: 13, blocking: true },
+    { id: 'crate2', img: 'objects/crate', x: 18, y: 13, blocking: true },
+    // 下方墙：2 长椅 + 3 花盆
+    { id: 'bench2', img: 'objects/bench', x: 4, y: 13, w: 2, h: 1, blocking: true },
+    { id: 'bench3', img: 'objects/bench', x: 14, y: 13, w: 2, h: 1, blocking: true },
+    { id: 'flower_pot1', img: 'objects/flower_pot', x: 7, y: 13, blocking: false },
+    { id: 'flower_pot2', img: 'objects/flower_pot', x: 8, y: 13, blocking: false },
+    { id: 'flower_pot3', img: 'objects/flower_pot', x: 12, y: 13, blocking: false },
+    // 墙边：左右各 1 灯笼
+    { id: 'lantern3', img: 'objects/lantern', x: 1, y: 3, blocking: false },
+    { id: 'lantern4', img: 'objects/lantern', x: 18, y: 3, blocking: false }
   ],
   field: [
     { id: 'scarecrow', img: 'objects/scarecrow', x: 10, y: 5, w: 1, h: 2, blocking: true },
@@ -419,8 +458,52 @@ const OBJECTS = {
     { id: 'crate1', img: 'objects/crate', x: 5, y: 5, blocking: true },
     { id: 'crate2', img: 'objects/crate', x: 5, y: 6, blocking: true },
     { id: 'signpost', img: 'objects/signpost', x: 4, y: 9, blocking: true }
+  ],
+  gallery: [
+    // 上方灯笼串（挂在墙上，不阻挡）
+    { id: 'lantern1', img: 'objects/lantern_string', x: 2, y: 0, w: 3, h: 1, blocking: false },
+    { id: 'lantern2', img: 'objects/lantern_string', x: 8, y: 0, w: 3, h: 1, blocking: false },
+    { id: 'lantern3', img: 'objects/lantern_string', x: 14, y: 0, w: 3, h: 1, blocking: false },
+    // 沿左右墙书架（阻挡）
+    { id: 'shelf1', img: 'objects/shelf', x: 1, y: 1, w: 1, h: 2, blocking: true },
+    { id: 'shelf2', img: 'objects/shelf', x: 1, y: 5, w: 1, h: 2, blocking: true },
+    { id: 'shelf3', img: 'objects/shelf', x: 1, y: 9, w: 1, h: 2, blocking: true },
+    { id: 'shelf4', img: 'objects/shelf', x: 18, y: 1, w: 1, h: 2, blocking: true },
+    { id: 'shelf5', img: 'objects/shelf', x: 18, y: 5, w: 1, h: 2, blocking: true },
+    { id: 'shelf6', img: 'objects/shelf', x: 18, y: 9, w: 1, h: 2, blocking: true },
+    // 桃树 2 棵（左右下角，阻挡）
+    { id: 'peach_tree1', img: 'objects/peach_tree', x: 2, y: 11, w: 2, h: 2, blocking: true },
+    { id: 'peach_tree2', img: 'objects/peach_tree', x: 16, y: 11, w: 2, h: 2, blocking: true },
+    // 长椅 2 个（左右，阻挡）
+    { id: 'bench1', img: 'objects/bench', x: 5, y: 12, w: 2, h: 1, blocking: true },
+    { id: 'bench2', img: 'objects/bench', x: 13, y: 12, w: 2, h: 1, blocking: true },
+    // 花盆 4 个（下方左右各 2，不阻挡）
+    { id: 'flower_pot1', img: 'objects/flower_pot', x: 6, y: 13, blocking: false },
+    { id: 'flower_pot2', img: 'objects/flower_pot', x: 7, y: 13, blocking: false },
+    { id: 'flower_pot3', img: 'objects/flower_pot', x: 12, y: 13, blocking: false },
+    { id: 'flower_pot4', img: 'objects/flower_pot', x: 13, y: 13, blocking: false }
   ]
 };
+
+// ============ 通关房间互动展板（位置/尺寸与小地图） ============
+// 三块展板站成一排，位于中间空地；size 为 32×32 碰撞物件
+const EXHIBITS = [
+  { id: 'astar', name: 'A* 寻路', x: 256, y: 224, size: 32 },
+  { id: 'types', name: '三系克制', x: 320, y: 224, size: 32 },
+  { id: 'save',  name: '存档结构', x: 384, y: 224, size: 32 }
+];
+
+// 展板 1 的小地图（12×8）：'#' 障碍、'.' 空地，中间一道带缺口的高墙需要绕行
+const EXHIBIT_MAP = [
+  '............',
+  '............',
+  '####..######',
+  '####..######',
+  '............',
+  '............',
+  '............',
+  '............'
+];
 
 // ============ 料理便当（做成菜后获得，背包中使用回血） ============
 const BENTO = {

@@ -27,7 +27,20 @@ const TITLE_COLORS = {
   wood: '#6b4a2f'         // 案台木色
 };
 
-const TITLE_ITEMS = ['开始游戏', '继续游戏', '操作说明'];
+// 标题菜单项（含条件项“通关房间”，两个结局都解锁后显示）
+function titleGalleryUnlocked() {
+  const u = getUnlockedEndings();
+  return u.indexOf('reunion') >= 0 && u.indexOf('guard') >= 0;
+}
+function getTitleItems() {
+  const items = [
+    { id: 'newgame', label: '开始游戏' },
+    { id: 'continue', label: '继续游戏' }
+  ];
+  if (titleGalleryUnlocked()) items.push({ id: 'gallery', label: '通关房间', gold: true });
+  items.push({ id: 'help', label: '操作说明' });
+  return items;
+}
 const TITLE_FONT = '"Press Start 2P", "Microsoft YaHei", monospace';
 const TITLE_SLOT_RETURN = { x: 250, y: 402, w: 140, h: 32 };   // 选择存档界面“返回”按钮
 
@@ -65,13 +78,21 @@ function hasAutoSave() { return !!loadSave(SAVE_KEY); }
 function titleContinueEnabled() { return !!getLatestSave(); }
 
 function endingLabel() {
-  if (!bossDefeated || !ending) return '';
-  const name = (ENDINGS[ending] && ENDINGS[ending].name) || ending;
-  return '已通关：' + name + '结局';
+  const unlocked = getUnlockedEndings();   // 每次重新读取 meta，不使用缓存旧值
+  if (unlocked.length === 0) return '';
+  const reunion = (ENDINGS.reunion && ENDINGS.reunion.name) || '团圆';
+  const guard = (ENDINGS.guard && ENDINGS.guard.name) || '守护';
+  const hasReunion = unlocked.indexOf('reunion') >= 0;
+  const hasGuard = unlocked.indexOf('guard') >= 0;
+  if (hasReunion && hasGuard) return '已达成结局：' + reunion + ' · ' + guard + '（2/2）';
+  if (hasReunion) return '已达成结局：' + reunion + '（1/2）';
+  return '已达成结局：' + guard + '（1/2）';
 }
 
 function isTitleItemEnabled(i) {
-  if (i === 1) return titleContinueEnabled();   // 继续游戏：无存档时置灰
+  const item = getTitleItems()[i];
+  if (!item) return true;
+  if (item.id === 'continue') return titleContinueEnabled();   // 继续游戏：无存档时置灰
   return true;
 }
 
@@ -110,25 +131,30 @@ function startNewGame() {
 
 // ---- 标题菜单交互 ----
 function titleMove(delta) {
-  for (let k = 0; k < TITLE_ITEMS.length; k++) {
-    titleIndex = (titleIndex + delta + TITLE_ITEMS.length) % TITLE_ITEMS.length;
+  const items = getTitleItems();
+  for (let k = 0; k < items.length; k++) {
+    titleIndex = (titleIndex + delta + items.length) % items.length;
     if (isTitleItemEnabled(titleIndex)) return;
   }
 }
 
 function handleTitleConfirm() {
   if (titleMode === 'menu') {
-    if (titleIndex === 0) {                       // 开始游戏
+    const item = getTitleItems()[titleIndex];
+    if (!item) return;
+    if (item.id === 'newgame') {                       // 开始游戏
       if (hasAutoSave()) {
         titleMode = 'confirmNew';
         titleConfirmIndex = 0;
       } else {
         startNewGame();
       }
-    } else if (titleIndex === 1) {                // 继续游戏
+    } else if (item.id === 'continue') {               // 继续游戏
       if (!titleContinueEnabled()) { showToast('没有可读取的存档'); return; }
       openTitleLoadSlots();
-    } else if (titleIndex === 2) {                // 操作说明
+    } else if (item.id === 'gallery') {                // 通关房间
+      enterGallery();
+    } else if (item.id === 'help') {                   // 操作说明
       titleMode = 'help';
     }
   } else if (titleMode === 'confirmNew') {
@@ -142,13 +168,13 @@ function handleTitleConfirm() {
 // ---- 继续游戏：选择存档 ----
 function openTitleLoadSlots() {
   titleMode = 'loadSlots';
-  menuTab = 5;                     // 复用菜单读取页（drawSlotList / moveSlotCursor）
-  menuCursor[5] = latestSlotIndex();
+  switchTabById('load');           // 复用菜单读取页（drawSlotList / moveSlotCursor，按 id 定位）
+  menuCursor[tabIndexById('load')] = latestSlotIndex();
   clearKeys();
 }
 
 function titleLoadSelected() {
-  const row = getSlotRows()[menuCursor[5]];
+  const row = getSlotRows()[menuCursor[tabIndexById('load')]];
   if (!row) return;
   const data = loadSave(row.key);
   if (!data) return;
@@ -216,7 +242,7 @@ window.addEventListener('mousemove', (e) => {
     for (const sr of titleSlotRects()) {
       if (hitTitleRect(sr.rect, pos)) {
         const row = getSlotRows()[sr.index];
-        if (!getSlotSummary(row.key).empty) menuCursor[5] = sr.index;
+        if (!getSlotSummary(row.key).empty) menuCursor[tabIndexById('load')] = sr.index;
         break;
       }
     }
@@ -239,7 +265,7 @@ window.addEventListener('click', (e) => {
     for (const sr of titleSlotRects()) {
       if (hitTitleRect(sr.rect, pos)) {
         const row = getSlotRows()[sr.index];
-        if (!getSlotSummary(row.key).empty) { menuCursor[5] = sr.index; titleLoadSelected(); }
+        if (!getSlotSummary(row.key).empty) { menuCursor[tabIndexById('load')] = sr.index; titleLoadSelected(); }
         break;
       }
     }
@@ -301,19 +327,20 @@ function drawTitleMenu() {
   titleConfirmRects = [];
 
   if (titleMode === 'menu') {
+    const items = getTitleItems();
     const itemW = 260, itemH = 34, gap = 8;
     const startY = 168;
     // 半透明深褐面板 + 金色细边框
     const panelW = 300, panelX = cx - panelW / 2;
     const panelY = startY - 14;
-    const panelH = TITLE_ITEMS.length * itemH + (TITLE_ITEMS.length - 1) * gap + 28;
+    const panelH = items.length * itemH + (items.length - 1) * gap + 28;
     ctx.fillStyle = TITLE_COLORS.panel;
     ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = TITLE_COLORS.panelBorder;
     ctx.lineWidth = 1;
     ctx.strokeRect(panelX, panelY, panelW, panelH);
 
-    for (let i = 0; i < TITLE_ITEMS.length; i++) {
+    for (let i = 0; i < items.length; i++) {
       const rect = { x: cx - itemW / 2, y: startY + i * (itemH + gap), w: itemW, h: itemH };
       titleButtonRects.push(rect);
       drawTitleItem(i, rect);
@@ -322,7 +349,7 @@ function drawTitleMenu() {
       ctx.textAlign = 'center';
       ctx.font = '12px "Microsoft YaHei", sans-serif';
       ctx.fillStyle = TITLE_COLORS.itemDisabled;
-      ctx.fillText('没有可读取的存档', cx, startY + TITLE_ITEMS.length * (itemH + gap) + 14);
+      ctx.fillText('没有可读取的存档', cx, startY + items.length * (itemH + gap) + 14);
       ctx.textAlign = 'start';
     }
   } else if (titleMode === 'help') {
@@ -335,6 +362,8 @@ function drawTitleMenu() {
 }
 
 function drawTitleItem(i, rect) {
+  const item = getTitleItems()[i];
+  if (!item) return;
   const disabled = !isTitleItemEnabled(i);
   const selected = (i === titleIndex) && !disabled;
   ctx.fillStyle = selected ? 'rgba(96, 64, 40, 0.9)' : 'rgba(52, 36, 28, 0.6)';
@@ -342,9 +371,9 @@ function drawTitleItem(i, rect) {
   ctx.strokeStyle = selected ? TITLE_COLORS.panelBorder : 'rgba(120, 96, 72, 0.5)';
   ctx.lineWidth = 2;
   ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-  const label = (selected ? '▶ ' : '') + TITLE_ITEMS[i];
+  const label = (selected ? '▶ ' : '') + item.label;
   ctx.font = '16px "Microsoft YaHei", sans-serif';
-  ctx.fillStyle = disabled ? TITLE_COLORS.itemDisabled : (selected ? TITLE_COLORS.titleGold : TITLE_COLORS.itemText);
+  ctx.fillStyle = item.gold ? TITLE_COLORS.titleGold : (disabled ? TITLE_COLORS.itemDisabled : (selected ? TITLE_COLORS.titleGold : TITLE_COLORS.itemText));
   ctx.fillText(label, rect.x + 16, rect.y + 24);
 }
 
